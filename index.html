@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Prescripción de Laboratorios - Dr. Pablo Bono</title>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; max-width: 650px; margin: 30px auto; padding: 25px; background-color: #eef2f5; color: #333; }
+        .card { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h2 { color: #1a3a5f; margin-top: 0; border-bottom: 2px solid #1a3a5f; padding-bottom: 10px; font-size: 22px; }
+        .row { display: flex; gap: 15px; margin-bottom: 15px; }
+        .form-group { flex: 1; display: flex; flex-direction: column; }
+        label { font-weight: 600; margin-bottom: 6px; font-size: 14px; color: #4a5568; }
+        input[type="text"], input[type="date"], select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; background-color: #fff; }
+        input:focus, select:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.15); }
+        .analisis-container { background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0; max-height: 280px; overflow-y: auto; margin-top: 5px; }
+        .checkbox-item { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 14px; border-bottom: 1px solid #f1f5f9; }
+        .checkbox-item:last-child { border-bottom: none; }
+        input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+        button { background-color: #1a3a5f; color: white; padding: 12px; border: none; border-radius: 6px; cursor: pointer; width: 100%; font-size: 16px; font-weight: bold; transition: background 0.2s; margin-top: 20px; }
+        button:hover { background-color: #11253c; }
+        .info-config { font-size: 11px; color: #64748b; text-align: center; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>Nueva Solicitud de Análisis Clínicos</h2>
+        
+        <form id="pedidoForm">
+            <div class="row">
+                <div class="form-group" style="flex: 2;">
+                    <label>Nombre Completo del Paciente:</label>
+                    <input type="text" id="paciente" placeholder="Ej: Juan Pérez" required>
+                </div>
+                <div class="form-group">
+                    <label>Fecha de Emisión:</label>
+                    <input type="date" id="fecha" required>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="form-group">
+                    <label>DNI / Documento:</label>
+                    <input type="text" id="dni" required>
+                </div>
+                <div class="form-group">
+                    <label>Obra Social / Prepaga:</label>
+                    <select id="obraSocial" required>
+                        <option value="">Seleccione cobertura...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>N° Afiliado:</label>
+                    <input type="text" id="afiliado" placeholder="Opcional">
+                </div>
+            </div>
+
+            <label>Estudios a Solicitar (Tildar rápidos):</label>
+            <div class="analisis-container" id="contenedorAnalisis">
+                </div>
+
+            <button type="submit">Generar PDF y Blanquear Pantalla</button>
+        </form>
+        <p class="info-config">⚙️ Para añadir/quitar Obras Sociales o Análisis, edita los archivos .json en la carpeta raíz.</p>
+    </div>
+
+    <script>
+        // Establecer automáticamente la fecha de hoy en el calendario al abrir
+        document.getElementById('fecha').valueAsDate = new Date();
+
+        // Cargar las Obras Sociales y los Análisis desde sus archivos configurables
+        async function cargarConfiguracion() {
+            const resOS = await fetch('/api/obras-sociales');
+            const obrasSociales = await resOS.json();
+            const selectOS = document.getElementById('obraSocial');
+            obrasSociales.forEach(os => {
+                const opt = document.createElement('option');
+                opt.value = os;
+                opt.textContent = os;
+                selectOS.appendChild(opt);
+            });
+
+            const resAnalisis = await fetch('/api/analisis');
+            const listadoAnalisis = await resAnalisis.json();
+            const contenedor = document.getElementById('contenedorAnalisis');
+            listadoAnalisis.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'checkbox-item';
+                div.innerHTML = `<input type="checkbox" value="${item}"> <span>${item}</span>`;
+                contenedor.appendChild(div);
+            });
+        }
+
+        // Ejecutar carga al abrir la app
+        cargarConfiguracion();
+
+        document.getElementById('pedidoForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const checkboxes = document.querySelectorAll('#contenedorAnalisis input[type="checkbox"]:checked');
+            const analisisSeleccionados = Array.from(checkboxes).map(cb => cb.value);
+
+            if(analisisSeleccionados.length === 0) {
+                alert("Por favor, tilde al menos un análisis médico.");
+                return;
+            }
+
+            const datos = {
+                paciente: document.getElementById('paciente').value,
+                fecha: document.getElementById('fecha').value,
+                dni: document.getElementById('dni').value,
+                obraSocial: document.getElementById('obraSocial').value,
+                afiliado: document.getElementById('afiliado').value,
+                analisis: analisisSeleccionados
+            };
+
+            const response = await fetch('/guardar-pedido', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(datos)
+            });
+
+            if(response.ok) {
+                alert("¡Pedido guardado con éxito!");
+                document.getElementById('pedidoForm').reset();
+                document.getElementById('fecha').valueAsDate = new Date(); // resetear a fecha de hoy
+            } else {
+                alert("Ocurrió un error al procesar el PDF.");
+            }
+        });
+    </script>
+</body>
+</html>
